@@ -1,0 +1,95 @@
+// CloudWise Prisma Schema — Neon PostgreSQL (Free Tier)
+// Models scenarios with normalized workload inputs, recommendations,
+// cost breakdowns, and elasticity simulation results.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model Scenario {
+  id           String   @id
+  name         String
+  description  String?
+  workloadType String   @default("Custom Workload")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  workload       WorkloadInput?
+  recommendation Recommendation?
+  costBreakdowns CostBreakdown[]
+  simulation     SimulationResult?
+
+  @@index([createdAt(sort: Desc)])
+}
+
+model WorkloadInput {
+  id                String   @id @default(cuid())
+  scenarioId        String   @unique
+  scenario          Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  users             Int
+  trafficCurve      Json     // number[24] hourly req/s values (00:00 to 23:00)
+  storageGb         Float
+  dataOutGb         Float
+  osControlRequired Boolean
+  dataOnCampus      Boolean
+  sharedConsortium  Boolean  @default(false)
+}
+
+model Recommendation {
+  id                    String   @id @default(cuid())
+  scenarioId            String   @unique
+  scenario              Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  serviceModel          String   // IaaS | PaaS | SaaS
+  deploymentModel       String   // Public | Private | Hybrid | Community
+  serviceRuleId         String
+  deploymentRuleId      String
+  serviceReason         String
+  deploymentReason      String
+  serviceAlternative    String
+  deploymentAlternative String
+  signals               Json     // string[]
+}
+
+model CostBreakdown {
+  id              String   @id @default(cuid())
+  scenarioId      String
+  scenario        Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  optionKey       String   // iaas_on_demand | iaas_reserved | iaas_mixed | paas | saas | on_premise
+  label           String
+  shortLabel      String
+  serviceModel    String
+  computeInr      Float
+  storageInr      Float
+  transferInr     Float
+  totalMonthlyInr Float
+  isCheapest      Boolean  @default(false)
+  notes           String
+  meta            Json?
+
+  @@unique([scenarioId, optionKey])
+  @@index([scenarioId])
+}
+
+model SimulationResult {
+  id                       String   @id @default(cuid())
+  scenarioId               String   @unique
+  scenario                 Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  selectedVmId             String
+  selectedVmName           String
+  peakInstances            Int
+  overProvisioningWastePct Float
+  monthlyFixedCostInr      Float
+  monthlyElasticCostInr    Float
+  moneySavedMonthlyInr     Float
+  savingsPct               Float
+  slaBreachCount           Int
+  hourlyData               Json     // ElasticityHourPoint[24]
+  breakEvenJson            Json     // BreakEvenAnalysis
+  mixedPlanJson            Json     // VmSizeComparison (optimal mixed plan)
+}
